@@ -8,6 +8,7 @@ import {
   loadSettings,
   saveSettings,
   validateApiBaseUrl,
+  validateLocalLlmBaseUrl,
   type DictasteSettings,
   type PolishProvider
 } from "./lib/settings";
@@ -19,7 +20,8 @@ const providerLabels: Record<PolishProvider, string> = {
   gemini: "Google Gemini",
   openai: "ChatGPT API",
   xai: "xAI Grok",
-  nvidia: "NVIDIA LLM"
+  nvidia: "NVIDIA LLM",
+  ollama: "Local LLM (Ollama / LM Studio)"
 };
 
 export default function App() {
@@ -139,7 +141,8 @@ export default function App() {
     const normalized: DictasteSettings = {
       ...next,
       apiBaseUrl: validateApiBaseUrl(next.apiBaseUrl),
-      nvidiaDemoApiBaseUrl: validateApiBaseUrl(next.nvidiaDemoApiBaseUrl)
+      nvidiaDemoApiBaseUrl: validateApiBaseUrl(next.nvidiaDemoApiBaseUrl),
+      localLlmBaseUrl: validateLocalLlmBaseUrl(next.localLlmBaseUrl)
     };
     setSettings(normalized);
     await saveSettings(normalized);
@@ -320,6 +323,7 @@ function SettingsDialog({
           Polish provider
           <select value={draft.provider} onChange={(event) => setDraft({ ...draft, provider: event.target.value as PolishProvider })}>
             <option value="local">Private local cleanup — no key</option>
+            <option value="ollama">Ollama / LM Studio — localhost</option>
             <option value="dictaste">Dictaste Cloud — license key</option>
             <option value="gemini">Google Gemini — your API key</option>
             <option value="openai">ChatGPT API — your OpenAI key</option>
@@ -398,6 +402,57 @@ function SettingsDialog({
               <input value={draft.nvidiaDemoApiBaseUrl} onChange={(event) => setDraft({ ...draft, nvidiaDemoApiBaseUrl: event.target.value })} />
             </label>
             <p className="field-help">Uses your key when present. Without one, Dictaste calls the demo service so the free version can still polish text.</p>
+          </>
+        )}
+
+        {draft.provider === "ollama" && (
+          <>
+            <div className="button-row">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setDraft({ ...draft, localLlmBaseUrl: "http://127.0.0.1:11434/v1", localLlmModel: "llama3.2" })}
+              >
+                Ollama · :11434
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setDraft({ ...draft, localLlmBaseUrl: "http://127.0.0.1:1234/v1", localLlmModel: "local-model" })}
+              >
+                LM Studio · :1234
+              </button>
+            </div>
+            <label>
+              Local server URL
+              <input
+                value={draft.localLlmBaseUrl}
+                onChange={(event) => setDraft({ ...draft, localLlmBaseUrl: event.target.value })}
+                placeholder="http://127.0.0.1:11434/v1"
+              />
+            </label>
+            <label>
+              Local model
+              <input
+                value={draft.localLlmModel}
+                onChange={(event) => setDraft({ ...draft, localLlmModel: event.target.value })}
+                placeholder="llama3.2"
+              />
+            </label>
+            <label>
+              Local server token (optional)
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                value={draft.localLlmApiKey}
+                onChange={(event) => setDraft({ ...draft, localLlmApiKey: event.target.value })}
+                placeholder="Leave blank for Ollama / LM Studio"
+              />
+            </label>
+            <p className="field-help">Runs against an OpenAI-compatible local server on localhost or 127.0.0.1 only. API key is optional and Dictaste cloud tokens are never sent over HTTP.</p>
           </>
         )}
 

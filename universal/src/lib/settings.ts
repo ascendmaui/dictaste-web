@@ -1,6 +1,6 @@
 import { Preferences } from "@capacitor/preferences";
 
-export type PolishProvider = "local" | "dictaste" | "gemini" | "openai" | "xai" | "nvidia";
+export type PolishProvider = "local" | "dictaste" | "gemini" | "openai" | "xai" | "nvidia" | "ollama";
 
 export interface DictasteSettings {
   provider: PolishProvider;
@@ -16,6 +16,9 @@ export interface DictasteSettings {
   nvidiaApiKey: string;
   nvidiaModel: string;
   nvidiaDemoApiBaseUrl: string;
+  localLlmBaseUrl: string;
+  localLlmModel: string;
+  localLlmApiKey: string;
   rememberKeys: boolean;
   autoPolish: boolean;
 }
@@ -28,7 +31,8 @@ const VALID_PROVIDERS = new Set<PolishProvider>([
   "gemini",
   "openai",
   "xai",
-  "nvidia"
+  "nvidia",
+  "ollama"
 ]);
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -48,6 +52,9 @@ export const defaultSettings: DictasteSettings = {
   nvidiaApiKey: "",
   nvidiaModel: "nvidia/llama-3.3-nemotron-super-49b-v1.5",
   nvidiaDemoApiBaseUrl: "https://dictaste.com",
+  localLlmBaseUrl: "http://127.0.0.1:11434/v1",
+  localLlmModel: "llama3.2",
+  localLlmApiKey: "",
   rememberKeys: false,
   autoPolish: false
 };
@@ -59,7 +66,8 @@ export function stripSecretKeys(settings: DictasteSettings): DictasteSettings {
     geminiApiKey: "",
     openaiApiKey: "",
     xaiApiKey: "",
-    nvidiaApiKey: ""
+    nvidiaApiKey: "",
+    localLlmApiKey: ""
   };
 }
 
@@ -69,7 +77,8 @@ export function hasAnySavedOrDraftKey(settings: DictasteSettings): boolean {
       settings.geminiApiKey.trim() ||
       settings.openaiApiKey.trim() ||
       settings.xaiApiKey.trim() ||
-      settings.nvidiaApiKey.trim()
+      settings.nvidiaApiKey.trim() ||
+      settings.localLlmApiKey.trim()
   );
 }
 
@@ -101,6 +110,12 @@ export async function loadSettings(): Promise<DictasteSettings> {
         record.nvidiaDemoApiBaseUrl,
         defaultSettings.nvidiaDemoApiBaseUrl
       ),
+      localLlmBaseUrl: safeOrDefaultLocalLlmBase(
+        record.localLlmBaseUrl,
+        defaultSettings.localLlmBaseUrl
+      ),
+      localLlmModel: readNonEmptyString(record.localLlmModel, defaultSettings.localLlmModel),
+      localLlmApiKey: rememberKeys ? readString(record.localLlmApiKey) : "",
       rememberKeys,
       autoPolish: record.autoPolish === true
     };
@@ -118,7 +133,8 @@ export async function saveSettings(settings: DictasteSettings): Promise<void> {
   const normalized: DictasteSettings = {
     ...settings,
     apiBaseUrl: validateApiBaseUrl(settings.apiBaseUrl),
-    nvidiaDemoApiBaseUrl: validateApiBaseUrl(settings.nvidiaDemoApiBaseUrl)
+    nvidiaDemoApiBaseUrl: validateApiBaseUrl(settings.nvidiaDemoApiBaseUrl),
+    localLlmBaseUrl: validateLocalLlmBaseUrl(settings.localLlmBaseUrl)
   };
   const persisted = normalized.rememberKeys ? normalized : stripSecretKeys(normalized);
   await Preferences.set({ key: SETTINGS_KEY, value: JSON.stringify(persisted) });
@@ -132,6 +148,10 @@ export async function clearSavedKeys(current: DictasteSettings): Promise<Dictast
     nvidiaDemoApiBaseUrl: safeOrDefaultApiBase(
       current.nvidiaDemoApiBaseUrl,
       defaultSettings.nvidiaDemoApiBaseUrl
+    ),
+    localLlmBaseUrl: safeOrDefaultLocalLlmBase(
+      current.localLlmBaseUrl,
+      defaultSettings.localLlmBaseUrl
     )
   };
   await Preferences.set({ key: SETTINGS_KEY, value: JSON.stringify(cleared) });
@@ -165,6 +185,34 @@ export function validateApiBaseUrl(value: string): string {
   return formatted || defaultSettings.apiBaseUrl;
 }
 
+export function validateLocalLlmBaseUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return defaultSettings.localLlmBaseUrl;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("Local LLM URL must use localhost or 127.0.0.1 (for example http://127.0.0.1:11434/v1).");
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error("API URL must not include embedded credentials.");
+  }
+
+  const isAllowedProtocol = parsed.protocol === "http:" || parsed.protocol === "https:";
+  const isLoopback = LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  if (!isAllowedProtocol || !isLoopback) {
+    throw new Error("Local LLM URL must use localhost or 127.0.0.1 (for example http://127.0.0.1:11434/v1).");
+  }
+
+  parsed.search = "";
+  parsed.hash = "";
+  const cleanPath = parsed.pathname.replace(/\/+$/, "");
+  const normalizedPath = !cleanPath ? "/v1" : cleanPath;
+  return `${parsed.origin}${normalizedPath}`;
+}
+
 export function normalizeApiBase(value: string): string {
   return validateApiBaseUrl(value);
 }
@@ -173,6 +221,15 @@ function safeOrDefaultApiBase(value: unknown, fallback: string): string {
   if (typeof value !== "string" || !value.trim()) return fallback;
   try {
     return validateApiBaseUrl(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function safeOrDefaultLocalLlmBase(value: unknown, fallback: string): string {
+  if (typeof value !== "string" || !value.trim()) return fallback;
+  try {
+    return validateLocalLlmBaseUrl(value);
   } catch {
     return fallback;
   }
@@ -199,7 +256,7 @@ function readNonEmptyString(value: unknown, fallback: string): string {
 }
 
 function hasRawKeyProperty(record: Record<string, unknown>): boolean {
-  return ["licenseKey", "geminiApiKey", "openaiApiKey", "xaiApiKey", "nvidiaApiKey"].some(
+  return ["licenseKey", "geminiApiKey", "openaiApiKey", "xaiApiKey", "nvidiaApiKey", "localLlmApiKey"].some(
     (field) => typeof record[field] === "string" && (record[field] as string).length > 0
   );
 }

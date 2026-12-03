@@ -20,7 +20,8 @@ import {
   hasAnySavedOrDraftKey,
   loadSettings,
   saveSettings,
-  validateApiBaseUrl
+  validateApiBaseUrl,
+  validateLocalLlmBaseUrl
 } from "./settings";
 
 const SETTINGS_KEY = "dictaste.mobile.settings.v1";
@@ -110,5 +111,15 @@ describe("settings security and BYOK storage hygiene", () => {
     expect(loaded.language).toBe("en-US");
     expect(loaded.apiBaseUrl).toBe("https://dictaste.com");
     expect(loaded.rememberKeys).toBe(false);
+  });
+
+  it("restricts local LLM URLs to localhost/127.0.0.1 and normalizes /v1", () => {
+    expect(validateLocalLlmBaseUrl("")).toBe("http://127.0.0.1:11434/v1");
+    expect(validateLocalLlmBaseUrl("http://127.0.0.1:11434")).toBe("http://127.0.0.1:11434/v1");
+    expect(validateLocalLlmBaseUrl("http://localhost:1234/v1/")).toBe("http://localhost:1234/v1");
+
+    expect(() => validateLocalLlmBaseUrl("http://192.168.1.50:11434/v1")).toThrow(/localhost or 127\.0\.0\.1/i);
+    expect(() => validateLocalLlmBaseUrl("https://evil.example/v1")).toThrow(/localhost or 127\.0\.0\.1/i);
+    expect(() => validateLocalLlmBaseUrl("http://user:pass@127.0.0.1:11434/v1")).toThrow(/credentials/i);
   });
 });
