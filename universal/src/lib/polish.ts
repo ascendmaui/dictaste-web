@@ -1,5 +1,5 @@
 import type { DictasteSettings } from "./settings";
-import { validateApiBaseUrl } from "./settings";
+import { validateApiBaseUrl, validateLocalLlmBaseUrl } from "./settings";
 
 const POLISH_TIMEOUT_MS = 20_000;
 const MAX_POLISH_INPUT_CHARS = 24_000;
@@ -22,7 +22,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bnvapi-[A-Za-z0-9_-]{12,}\b/g,
   /\bxai-[A-Za-z0-9_-]{12,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
-  /\bdt_(?:live|test|dev)_[A-Za-z0-9_-]{8,}\b/g
+  /\b(?:dt|fd)_(?:live|test|dev)_[A-Za-z0-9_-]{8,}\b/g
 ];
 
 export function redactSecrets(message: string): string {
@@ -35,7 +35,7 @@ export function redactSecrets(message: string): string {
 
 export function wrapUntrustedTranscript(text: string): string {
   const cleaned = stripControlChars(text);
-  const escaped = cleaned.replace(/<\/?transcript\s*>/gi, (match) =>
+  const escaped = cleaned.replace(/<\s*\/?\s*transcript\b[^>]*>/gi, (match) =>
     match.replace("<", "<\u200B")
   );
   return `<transcript>\n${escaped}\n</transcript>`;
@@ -59,6 +59,8 @@ export async function polishText(text: string, settings: DictasteSettings): Prom
       return polishWithXAI(source, settings);
     case "nvidia":
       return polishWithNVIDIA(source, settings);
+    case "ollama":
+      return polishWithLocalLlm(source, settings);
     case "local":
       return localCleanup(source);
   }
@@ -199,6 +201,46 @@ async function polishWithNVIDIADemo(text: string, settings: DictasteSettings): P
   return validateResult(payload.text, text);
 }
 
+async function polishWithLocalLlm(text: string, settings: DictasteSettings): Promise<string> {
+  const baseUrl = validateLocalLlmBaseUrl(settings.localLlmBaseUrl);
+  const apiKey = settings.localLlmApiKey.trim();
+  if (/^(?:dt|fd)_(?:live|test|dev)_/i.test(apiKey) && baseUrl.startsWith("http://")) {
+    throw new Error("Refusing to send a Dictaste cloud license key to a local HTTP server.");
+  }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json"
+  };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
+  const response = await fetchPolish(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model: sanitizeModelId(settings.localLlmModel, "llama3.2"),
+      messages: [
+        { role: "system", content: polishInstructions },
+        { role: "user", content: wrapUntrustedTranscript(text) }
+      ],
+      temperature: 0.2,
+      stream: false
+    })
+  });
+
+  if (!response.ok) throw new Error(await providerError(response, "Local LLM"));
+
+  const payload = (await readJson(response)) as ChatCompletionPayload;
+  return validateResult(stripPreamble(parseChatCompletion(payload)), text);
+}
+
+function stripPreamble(text: string): string {
+  return text
+    .replace(/^(?:sure|okay|ok|here'?s?|certainly|of course)[^\n]{0,60}[:\n]\s*/i, "")
+    .trim();
+}
+
 interface GeminiInteraction {
   steps?: Array<{
     type?: string;
@@ -273,14 +315,18 @@ export function localCleanup(text: string): string {
     p = p.replace(/https?:\/\/[^\s)]+/gi, (m) => stash("URL", m));
 
     // Spoken single-token self-corrections.
-    p = p.replace(/(^|\s)([A-Za-z0-9$€£%_.':/-]+),?\s+\bscratch that\b,?\s+/gi, "$1");
-    p = p.replace(/(^|\s)([A-Za-z0-9$€£%_.':/-]+),\s*\bno wait\b,\s+/gi, "$1");
+    p = p.replace(/(^|\s)([A-Za-z0-9$€£%#@_.':/-]+),?\s+\b(?:scratch that|actually wait|sorry i meant)\b,?\s+/gi, "$1");
+    p = p.replace(/(^|\s)([A-Za-z0-9$€£%#@_.':/-]+),\s*\bno wait\b,?\s+/gi, "$1");
 
-    // Remove filler words without crushing ellipses or leaving orphan commas.
+    // Spoken CLI flags outside protected backtick spans.
+    p = p.replace(/(^|\s)\bdash dash ([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b/gi, (_m, lead: string, flag: string) => `${lead}--${flag.toLowerCase()}`);
+
+    // Remove English and multilingual hesitation fillers without crushing ellipses or leaving orphan commas.
     p = p.replace(/\u2026/g, "...");
-    p = p.replace(/^(?:\s*\b(?:um+|uh+|erm+|ah+|hmm+)\b(?:\.\.\.|[,.])?)+(?=\s|$)/i, "");
-    p = p.replace(/,\s*\b(?:um+|uh+|erm+|ah+|hmm+)\b(?=\s*\.\.\.)/gi, "");
-    p = p.replace(/\b(?:um+|uh+|erm+|ah+|hmm+)\b(?:(?!\.\.)[,.])?\s*/gi, "");
+    p = p.replace(/^(?:i mean|well),\s+(?=(?:um+|uh+|erm+|ah+|hmm+|euh+|[äÄ]hm+|ehm+)(?:$|[\s,.]))/i, "");
+    p = p.replace(/^(?:\s*(?:um+|uh+|erm+|ah+|hmm+|euh+|[äÄ]hm+|ehm+)(?:\.\.\.|[,.])?)+(?=\s|$)/i, "");
+    p = p.replace(/,\s*(?:um+|uh+|erm+|ah+|hmm+|euh+|[äÄ]hm+|ehm+)(?=\s*\.\.\.)/gi, "");
+    p = p.replace(/(?:(?<=^)|(?<=[\s,;("']))(?:um+|uh+|erm+|ah+|hmm+|euh+|[äÄ]hm+|ehm+)(?=$|[\s,;:.!?)"'])(?:(?!\.\.)[,.])?\s*/gi, "");
     p = p.replace(/^you know,\s+/i, "");
     p = p.replace(/,\s*you know\s*,/gi, ", ");
 
