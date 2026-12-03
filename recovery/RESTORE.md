@@ -30,7 +30,7 @@ cd universal/android
 
 ## Provider keys
 
-The app does not include provider keys. In Settings, John can paste keys for:
+The app does not include provider keys. In Settings, users can paste keys for:
 
 - Dictaste Cloud license key
 - Google Gemini API key
@@ -51,6 +51,6 @@ Do not overwrite the current `dictaste.com` production deployment until a new so
 Current Vercel production deployment:
 
 - Project: `dictaste`
-- Deployment: `dpl_9mfX4E4tch8ZR37y4BMwaYFRcy2R`
+- Deployment: `<redacted-in-private-ops-notes>`
 - Domain: `https://dictaste.com`
 

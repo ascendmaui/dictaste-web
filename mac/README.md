@@ -2,14 +2,14 @@
 
 Native menu bar app — system-wide dictation + highlight-to-speak.
 
-**Product site:** https://dictaste.vercel.app  
-**Developer free plan:** star https://github.com/ascendmaui/dictaste then unlock at https://dictaste.vercel.app/developers/setup  
+**Product site:** https://dictaste.com  
+**Developer free plan:** star https://github.com/ascendmaui/dictaste then unlock at https://dictaste.com/developers/setup  
 
 ## Install (developers)
 
 ```bash
-git clone https://github.com/johnmatveyev-lab/dictaste-mac.git
-cd dictaste-mac
+git clone https://github.com/ascendmaui/dictaste-web.git
+cd dictaste-web/mac
 brew install xcodegen   # once
 xcodegen generate
 chmod +x scripts/install_local.sh
@@ -17,7 +17,7 @@ chmod +x scripts/install_local.sh
 # → /Applications/Dictaste.app
 ```
 
-Full guide: https://github.com/johnmatveyev-lab/dictaste/blob/main/docs/INSTALL_MAC.md
+Releases & downloads: https://github.com/ascendmaui/dictaste/releases
 
 ## Permissions
 

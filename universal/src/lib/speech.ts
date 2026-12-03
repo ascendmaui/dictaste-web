@@ -1,5 +1,6 @@
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
+import { redactSecrets } from "./polish";
 
 export interface SpeechCallbacks {
   language: string;
@@ -118,5 +119,6 @@ function normalizeSpeechError(error: unknown): string {
   if (/asset|recognition|unavailable|notawareofasset|6301/i.test(message)) {
     return "Speech recognition is unavailable in this simulator. Type or paste text here, or test dictation on a real iPhone.";
   }
-  return message || "Speech recognition could not start. Type or paste text here instead.";
+  const sanitized = redactSecrets(message).trim();
+  return sanitized || "Speech recognition could not start. Type or paste text here instead.";
 }

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { addHistory, clearHistory, loadHistory, type HistoryItem } from "./lib/history";
-import { polishText } from "./lib/polish";
+import { polishText, redactSecrets } from "./lib/polish";
 import {
+  clearSavedKeys,
   defaultSettings,
+  hasAnySavedOrDraftKey,
   loadSettings,
-  normalizeApiBase,
   saveSettings,
+  validateApiBaseUrl,
   type DictasteSettings,
   type PolishProvider
 } from "./lib/settings";
@@ -134,11 +136,22 @@ export default function App() {
   }
 
   async function persistSettings(next: DictasteSettings) {
-    const normalized = { ...next, apiBaseUrl: normalizeApiBase(next.apiBaseUrl) };
+    const normalized: DictasteSettings = {
+      ...next,
+      apiBaseUrl: validateApiBaseUrl(next.apiBaseUrl),
+      nvidiaDemoApiBaseUrl: validateApiBaseUrl(next.nvidiaDemoApiBaseUrl)
+    };
     setSettings(normalized);
     await saveSettings(normalized);
     setSettingsOpen(false);
     setNotice(`${providerLabels[normalized.provider]} selected.`);
+  }
+
+  async function wipeAllKeys(draft: DictasteSettings): Promise<DictasteSettings> {
+    const cleared = await clearSavedKeys(draft);
+    setSettings(cleared);
+    setNotice("All API and license keys cleared from memory and device.");
+    return cleared;
   }
 
   async function installApp() {
@@ -255,14 +268,43 @@ export default function App() {
           initial={settings}
           onClose={() => setSettingsOpen(false)}
           onSave={persistSettings}
+          onClearKeys={wipeAllKeys}
         />
       )}
     </div>
   );
 }
 
-function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSettings; onClose: () => void; onSave: (settings: DictasteSettings) => Promise<void> }) {
+function SettingsDialog({
+  initial,
+  onClose,
+  onSave,
+  onClearKeys
+}: {
+  initial: DictasteSettings;
+  onClose: () => void;
+  onSave: (settings: DictasteSettings) => Promise<void>;
+  onClearKeys: (draft: DictasteSettings) => Promise<DictasteSettings>;
+}) {
   const [draft, setDraft] = useState(initial);
+  const [dialogError, setDialogError] = useState("");
+  const canClearKeys = hasAnySavedOrDraftKey(draft) || hasAnySavedOrDraftKey(initial) || draft.rememberKeys || initial.rememberKeys;
+
+  async function handleSave() {
+    setDialogError("");
+    try {
+      await onSave(draft);
+    } catch (caught) {
+      setDialogError(messageFrom(caught));
+    }
+  }
+
+  async function handleClearKeys() {
+    setDialogError("");
+    const cleared = await onClearKeys(draft);
+    setDraft(cleared);
+  }
+
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <div className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -290,7 +332,7 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
           <>
             <label>
               Dictaste license key
-              <input type="password" autoComplete="off" value={draft.licenseKey} onChange={(event) => setDraft({ ...draft, licenseKey: event.target.value })} placeholder="Paste license key" />
+              <input type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={draft.licenseKey} onChange={(event) => setDraft({ ...draft, licenseKey: event.target.value })} placeholder="Paste license key" />
             </label>
             <label>
               API address
@@ -303,7 +345,7 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
           <>
             <label>
               Gemini API key
-              <input type="password" autoComplete="off" value={draft.geminiApiKey} onChange={(event) => setDraft({ ...draft, geminiApiKey: event.target.value })} placeholder="Paste Gemini auth key" />
+              <input type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={draft.geminiApiKey} onChange={(event) => setDraft({ ...draft, geminiApiKey: event.target.value })} placeholder="Paste Gemini auth key" />
             </label>
             <label>
               Gemini model
@@ -317,7 +359,7 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
           <>
             <label>
               OpenAI API key
-              <input type="password" autoComplete="off" value={draft.openaiApiKey} onChange={(event) => setDraft({ ...draft, openaiApiKey: event.target.value })} placeholder="Paste OpenAI API key" />
+              <input type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={draft.openaiApiKey} onChange={(event) => setDraft({ ...draft, openaiApiKey: event.target.value })} placeholder="Paste OpenAI API key" />
             </label>
             <label>
               OpenAI model
@@ -331,7 +373,7 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
           <>
             <label>
               xAI API key
-              <input type="password" autoComplete="off" value={draft.xaiApiKey} onChange={(event) => setDraft({ ...draft, xaiApiKey: event.target.value })} placeholder="Paste xAI API key" />
+              <input type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={draft.xaiApiKey} onChange={(event) => setDraft({ ...draft, xaiApiKey: event.target.value })} placeholder="Paste xAI API key" />
             </label>
             <label>
               xAI model
@@ -345,7 +387,7 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
           <>
             <label>
               NVIDIA API key
-              <input type="password" autoComplete="off" value={draft.nvidiaApiKey} onChange={(event) => setDraft({ ...draft, nvidiaApiKey: event.target.value })} placeholder="Paste NVIDIA API key" />
+              <input type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={draft.nvidiaApiKey} onChange={(event) => setDraft({ ...draft, nvidiaApiKey: event.target.value })} placeholder="Paste NVIDIA API key" />
             </label>
             <label>
               NVIDIA model
@@ -380,11 +422,14 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
           <input type="checkbox" checked={draft.rememberKeys} onChange={(event) => setDraft({ ...draft, rememberKeys: event.target.checked })} />
           Remember keys on this device
         </label>
-        <p className="field-help">Leave “Remember keys” off on shared devices. No key is bundled into the app or committed to Git.</p>
+        <p className="field-help">Keys stay in memory for this session by default. Leave “Remember keys” off on shared devices. No key is bundled into the app or logged.</p>
+
+        {dialogError && <div className="error-banner" role="alert">{dialogError}</div>}
 
         <div className="dialog-actions">
-          <button className="secondary-button" onClick={onClose}>Cancel</button>
-          <button className="primary-button" onClick={() => onSave(draft)}>Save settings</button>
+          <button type="button" className="secondary-button" disabled={!canClearKeys} onClick={handleClearKeys}>Clear saved keys</button>
+          <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
+          <button type="button" className="primary-button" onClick={handleSave}>Save settings</button>
         </div>
       </div>
     </div>
@@ -392,5 +437,7 @@ function SettingsDialog({ initial, onClose, onSave }: { initial: DictasteSetting
 }
 
 function messageFrom(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong. Your original text is safe.";
+  return error instanceof Error
+    ? redactSecrets(error.message)
+    : "Something went wrong. Your original text is safe.";
 }

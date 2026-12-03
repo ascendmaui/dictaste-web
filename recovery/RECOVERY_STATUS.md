@@ -6,7 +6,7 @@ Last updated: 2026-09-01
 
 - The production website at `https://dictaste.com` is live and was not overwritten.
 - Vercel project `dictaste` was inspected without changing production.
-- Native macOS source was recovered from `/Users/john/dictaste-mac`.
+- Native macOS source was recovered from `<local-macos-source-archive>`.
 - A new universal client was created for iOS, Android, browser, Chrome, and installable PWA use.
 - The universal app supports local cleanup, Dictaste Cloud, Google Gemini, ChatGPT API, xAI Grok, and NVIDIA LLM providers.
 - NVIDIA also has a server-side demo endpoint for the free version, using `NVIDIA_API_KEY` from hosting environment variables.
@@ -24,8 +24,8 @@ Last updated: 2026-09-01
 - The suspended GitHub account blocks access to the old private web source repository.
 - The old Windows source was not found locally during recovery.
 - The existing notarized macOS installer is preserved as an artifact, but new notarization requires Apple account access.
-- Live OpenAI/xAI/Gemini smoke tests require John to paste or save provider API keys.
-- The NVIDIA key pasted into chat should be rotated after the demo because chat is not an ideal permanent secret vault.
+- Live OpenAI/xAI/Gemini smoke tests require configuring provider API keys in Settings.
+- Keep `NVIDIA_API_KEY` stored only in server-side hosting environment variables and rotate it periodically.
 
 ## Verified builds
 
