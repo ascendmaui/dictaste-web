@@ -5,6 +5,11 @@ const config: CapacitorConfig = {
   appName: "Dictaste",
   webDir: "dist",
   backgroundColor: "#090a0b",
+  server: {
+    androidScheme: "https",
+    iosScheme: "capacitor",
+    allowNavigation: []
+  },
   ios: {
     contentInset: "automatic",
     preferredContentMode: "mobile"
@@ -16,4 +21,3 @@ const config: CapacitorConfig = {
 };
 
 export default config;
-

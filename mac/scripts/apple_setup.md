@@ -1,10 +1,10 @@
 # Apple Developer setup for Dictaste (notarized Mac DMG)
 
 **Cost:** $99/year (Apple Developer Program)  
-**Apple Account:** jmat2019@icloud.com (already on this Mac)  
-**Team today:** Personal free team `L85AF3V872` — **cannot** create Developer ID / notarize until paid Program is active.
+**Apple Account:** `<your-apple-id@example.com>`  
+**Team prerequisite:** Active paid Apple Developer Program membership is required to create a Developer ID certificate and notarize builds.
 
-**Canonical site:** https://dictaste.vercel.app  
+**Canonical site:** https://dictaste.com  
 **Install path after build scripts:** `/Applications/Dictaste.app` · `dist/Dictaste.dmg`
 
 ---
@@ -12,7 +12,7 @@
 ## Phase A — Enroll (you do this in browser, ~15–30 min)
 
 1. Open **https://developer.apple.com/programs/enroll/**
-2. Sign in with **jmat2019@icloud.com** (or the Apple ID you want for the business).
+2. Sign in with your Apple Developer account email.
 3. Choose **Individual** (simplest) unless you have a registered company (D‑U‑N‑S) ready.
 4. Accept agreements, enter payment for **$99 USD**.
 5. Wait for **activation email** (often minutes; sometimes up to 48h).
@@ -65,7 +65,7 @@ Then:
 
 ```bash
 xcrun notarytool store-credentials "DictasteNotary" \
-  --apple-id "jmat2019@icloud.com" \
+  --apple-id "YOUR_APPLE_ID_EMAIL" \
   --team-id "YOUR_TEAM_ID" \
   --password "app-specific-password"
 ```
@@ -87,7 +87,7 @@ https://appleid.apple.com → Sign-In and Security → App-Specific Passwords �
 ## Phase C — Build, sign, notarize DMG
 
 ```bash
-cd /Users/john/Projects/FlowDictate   # local folder; product is Dictaste
+cd mac   # native macOS app folder inside dictaste repository
 
 # 1. Release build (Developer ID used by package script)
 xcodebuild -project FlowDictate.xcodeproj -scheme FlowDictate \
@@ -114,12 +114,12 @@ export NOTARY_PROFILE=DictasteNotary
 2. Set on Vercel Production project **dictaste**:
 
 ```bash
-cd /Users/john/Projects/flowdictate-web
+cd <web-app-repo>
 printf 'https://YOUR_PUBLIC_DMG_URL' | npx vercel env add NEXT_PUBLIC_DMG_URL production
 npx vercel deploy --prod --yes
 ```
 
-3. Confirm **https://dictaste.vercel.app/download** shows a real **Download for Mac** button after launch time.
+3. Confirm **https://dictaste.com/download** shows a real **Download for Mac** button after launch time.
 
 ---
 

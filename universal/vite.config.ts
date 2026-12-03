@@ -1,9 +1,33 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+const devCspPlugin = (): Plugin => ({
+  name: "dictaste-dev-csp",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, ctx) {
+      if (!ctx.server) return html;
+      return html
+        .replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+        .replace(
+          "http://127.0.0.1:*;",
+          "http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*;"
+        );
+    }
+  }
+});
+
+const commonSecurityHeaders = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)"
+};
 
 export default defineConfig({
   plugins: [
+    devCspPlugin(),
     react(),
     VitePWA({
       registerType: "autoUpdate",
@@ -32,7 +56,12 @@ export default defineConfig({
   ],
   server: {
     host: "127.0.0.1",
-    port: 4173
+    port: 4173,
+    headers: commonSecurityHeaders
+  },
+  preview: {
+    host: "127.0.0.1",
+    port: 4173,
+    headers: commonSecurityHeaders
   }
 });
-

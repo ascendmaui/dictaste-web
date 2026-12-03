@@ -2,7 +2,7 @@
 
 **Status:** Architecture & plan only (Mac + Flow Read first).  
 **Scope:** Windows desktop client that reuses Dictaste web auth, licenses, polish API, and (later) highlight-to-speak TTS.  
-**Implemented MVP:** `/Users/john/Projects/dictaste-windows` → https://github.com/johnmatveyev-lab/dictaste-windows  
+**Implemented MVP:** `windows/ (monorepo)` → https://github.com/ascendmaui/dictaste/tree/main/windows  
 **Out of scope for now:** Linux, iOS, Android.
 
 ---
@@ -69,7 +69,7 @@ flowdictate-windows/
   scripts/sign-and-package.ps1
 ```
 
-Or monorepo sibling: `/Users/john/Projects/flowdictate-windows`.
+Or monorepo sibling: `windows/`.
 
 ---
 
